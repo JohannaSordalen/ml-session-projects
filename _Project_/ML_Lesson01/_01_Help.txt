@@ -1,0 +1,219 @@
+== AlienSpriteActor.h ==
+
+struct s_dna {		//s_dna is the struct type name
+	float red;
+	float green;
+	float blue;
+} DNA;		//DNA is the variable name, it is the same as doing this:
+		//s_dna DNA;
+
+float survivalTime = 0;		//to store how long before this alien get "clicked"
+
+---***---
+
+s_dna getDNA() { return DNA; }
+float getSurivalTime() { return survivalTime; }
+
+float getSize() { return DNA.size; }
+
+void setSurvivalTime(float t) { survivalTime = t; }
+
+void setColor(float r, float g, float b);
+
+void RegisterMouseClicked();
+
+UFUNCTION()
+void OnMouseClicked(AActor *actorBeingClicked, FKey buttonPressed);
+
+======
+
+
+=== AlienSpriteActor.cpp ===
+
+
+*** RegisterMouseClicked ***
+
+OnClicked.AddDynamic(this, &AAlienSpriteActor::OnMouseClicked);
+
+***
+
+*** setColor ***
+
+DNA.red = r; 
+DNA.green = g; 
+DNA.blue = b;
+GetRenderComponent()->SetSpriteColor(FLinearColor(r, g, b));	
+	//this is a way to change the colour of the Sprite
+
+***
+
+
+*** OnMouseClicked ***
+
+survivalTime = UGameplayStatics::GetRealTimeSeconds(GetWorld()) - APopulationManagerActor::elapsedTime; 
+				
+OnClicked.RemoveAll(this);
+GetRenderComponent()->SetVisibility(false);
+actorBeingClicked->SetActorEnableCollision(false);
+
+***
+======
+
+== PopulationManager.h ==
+
+private:
+	TSubclassOf<class AAlienSpriteActor> ClonedAlien_BP;
+	TArray< TObjectPtr<AAlienSpriteActor>> population;
+	int populationSize = 10;
+
+	int trialTime = 15;
+	int generation = 1;
+
+
+public:
+	static float elapsedTime;
+
+	void printInfoOnScreen();
+	void BreedNewPopulation();
+	TObjectPtr<AAlienSpriteActor> Breed(TObjectPtr<AAlienSpriteActor>, TObjectPtr<AAlienSpriteActor>);
+
+======
+
+=== PopulationManager.cpp ===
+
+float APopulationManagerActor::elapsedTime = 0.0f;
+
+*** APopulationManagerActor ***
+
+static ConstructorHelpers::FObjectFinder<UClass> ItemBlueprint(TEXT(" XXXXXX "));
+if (ItemBlueprint.Object)
+{
+	ClonedAlien_BP = ItemBlueprint.Object;
+}
+
+***
+
+*** BeginPlay ***
+
+APopulationManagerActor::elapsedTime = 0.0f;
+
+TObjectPtr<APlayerController>PC = UGameplayStatics::GetPlayerController(GetWorld(), 0);
+if (PC)
+{
+	PC->bShowMouseCursor = true;
+	PC->bEnableClickEvents = true;
+	PC->bEnableMouseOverEvents = true;
+}
+
+if (ClonedAlien_BP)
+{
+	if (Cast<AAlienSpriteActor>(ClonedAlien_BP->GetDefaultObject()) != NULL)
+	{
+		FRotator rotate = FRotator(0.0f, 180.0f, 90.0f);
+		FActorSpawnParameters spawnInfo;
+
+		for (int i = 0; i < populationSize; i++)
+		{
+			FVector location = FVector(
+				FMath::RandRange(-3210.0f, 3260.0f),
+				FMath::RandRange(-1380.0f, 1450.0f),
+				0.0f
+			);
+
+			TObjectPtr<AAlienSpriteActor>eachAlienSprite =
+				GetWorld()->SpawnActor<AAlienSpriteActor>(ClonedAlien_BP, location, rotate, spawnInfo);
+			eachAlienSprite->setColor(
+				FMath::RandRange(0.0f, 1.0f),
+				FMath::RandRange(0.0f, 1.0f),
+				FMath::RandRange(0.0f, 1.0f)
+			);
+			eachAlienSprite->RegisterMouseClicked();
+			population.Add(eachAlienSprite);
+		}
+	}
+}
+
+*****
+
+*** printInfoOnScreen ***
+
+FString message;
+message += "Generation: ";
+message += FString::FromInt(generation);
+message += "\n";
+message += "Elapsed time: ";
+message += FString::FromInt(APopulationManagerActor::elapsedTime);
+message += "s";
+
+GEngine->AddOnScreenDebugMessage(
+	0, 2.5f, FColor::Yellow, message
+);
+
+******
+
+
+*** Breed ***
+
+FVector location = FVector(
+	FMath::RandRange(-3210.0f, 3260.0f),
+	FMath::RandRange(-1380.0f, 1450.0f),
+	0.0f
+);
+FRotator rotate = FRotator(0.0f, 180.0f, 90.0f);
+FActorSpawnParameters spawnInfo;
+
+TObjectPtr<AAlienSpriteActor>eachAlienSpriteOffSpring =
+	GetWorld()->SpawnActor<AAlienSpriteActor>(ClonedAlien_BP, location, rotate, spawnInfo);
+
+eachAlienSpriteOffSpring->setColor(
+	FMath::RandRange(0, 10) > 5 ? A->getDNA().red : B->getDNA().red,
+	FMath::RandRange(0, 10) > 5 ? A->getDNA().green : B->getDNA().green,
+	FMath::RandRange(0, 10) > 5 ? A->getDNA().blue : B->getDNA().blue
+);
+
+eachAlienSpriteOffSpring->RegisterMouseClicked();
+return eachAlienSpriteOffSpring;
+
+******
+
+*** BreedNewPopulation ***
+
+TArray<TObjectPtr<AAlienSpriteActor>> newPopulation;
+auto sortedPopulation = population;
+sortedPopulation.Sort([](AAlienSpriteActor& A, AAlienSpriteActor& B) {
+	return A.getSurivalTime() > B.getSurivalTime();
+});
+
+population.Reset();
+
+for (int i = (int)(sortedPopulation.Num() / 2.0f) - 1; i < sortedPopulation.Num() - 1; i++)
+{
+	population.Add(Breed(sortedPopulation[i], sortedPopulation[i + 1]));
+	population.Add(Breed(sortedPopulation[i+1], sortedPopulation[i]));
+}
+
+for (int i = 0; i < sortedPopulation.Num(); i++)
+{
+	sortedPopulation[i]->Destroy(true, true);
+}
+
+generation++;
+
+******
+
+
+*** Tick ***
+
+printInfoOnScreen();
+APopulationManagerActor::elapsedTime += DeltaTime;
+
+if (APopulationManagerActor::elapsedTime > trialTime)
+{
+	BreedNewPopulation();
+	APopulationManagerActor::elapsedTime = 0.0f;
+}
+
+******
+
+
+

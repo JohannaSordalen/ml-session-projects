@@ -1,0 +1,456 @@
+=== DNA h ===
+
+private:
+	TArray<int> genes;
+	int dnaLength;
+	int maxValue;
+
+	void setRandom();
+
+******
+	DNA(int , int);	//dnaLength, maxValue
+	~DNA();
+
+	void setInt(int position, int value);
+	int  GetGene(int position);
+
+	void Combine(TObjectPtr<DNA> d1, TObjectPtr<DNA> d2);
+	void Mutate();
+
+******
+
+=== DNA cpp ===
+
+*** setRandom ***
+
+genes.Empty();
+for (int i = 0; i < dnaLength; i++)
+{
+	genes.Add(FMath::RandRange(0, maxValue));
+}
+
+******
+
+*** DNA ***
+
+dnaLength = _dnaLength;
+maxValue = _maxValue;
+setRandom();
+
+******
+
+*** setGeneValue ***
+
+if (position < genes.Num())
+{
+	genes[position] = value;
+}
+
+******
+
+*** GetGene ***
+
+return genes[position];
+
+******
+
+*** Combine ***
+
+for (int i = 0; i < dnaLength; i++)
+{
+	if (i < dnaLength / 2.0)
+	{
+		setInt(i, d1->genes[i]);
+	}
+	else
+	{
+		setInt(i, d2->genes[i]);
+	}
+}
+
+******
+
+*** Mutate ***
+
+genes[FMath::RandRange(0, genes.Num() - 1)] = FMath::RandRange(0, maxValue);
+
+******
+
+*** Brain h ***
+
+class AElvisCharacter;
+
+******
+
+private:
+	int DNALength = 1;
+	float timeAlive;
+	TObjectPtr<DNA> dna;
+	bool stillAlive = true;
+
+	TObjectPtr<AElvisCharacter> theCharacter;
+
+******
+
+public:
+	Brain(TObjectPtr<AElvisCharacter>);
+	~Brain();
+
+	TObjectPtr<DNA> getDNA() { return dna; }
+	bool getStillAlive() { return stillAlive; }
+	float getTimeAlive() { return timeAlive; }
+
+	void CalculateMove();
+	void KeepAlive(float);
+	void Dead() { stillAlive = false; }
+
+******
+
+======
+
+=== Brain cpp ===
+
+*** Brain ***
+
+//initialise DNA... 
+// 0 - forward, 1 - backward, 2 - left, 3 - right
+// 4 - crouch, 5 - jump
+dna = new DNA(DNALength, 5);
+timeAlive = 0;
+stillAlive = true;
+theCharacter = character;
+
+******
+
+*** CalculateMove ***
+
+float h = 0;
+float v = 0;
+bool jump = false;
+bool crouch = false;
+
+if (dna->GetGene(0) == 0)  v = 1;
+else if (dna->GetGene(0) == 1)  v = -1;
+else if (dna->GetGene(0) == 2)  h = -1;
+else if (dna->GetGene(0) == 3)  h = 1;
+else if (dna->GetGene(0) == 4)  crouch = 1;
+else if (dna->GetGene(0) == 5)  jump = 1;
+
+FVector direction =
+	v * UKismetMathLibrary::GetForwardVector(theCharacter->GetActorRotation())
+	+
+	h * UKismetMathLibrary::GetRightVector(theCharacter->GetActorRotation());
+
+theCharacter->Move(direction, crouch, jump);
+
+******
+
+*** KeepAlive ***
+
+if (stillAlive == true)
+{
+	timeAlive += deltaTime;
+}
+
+******
+
+======
+
+=== ElvisCharacter h ===
+
+class Brain;
+
+***
+
+private:
+	TObjectPtr<Brain> m_Brain;
+
+***
+	enum Movement {
+		RUNNING, CROUCHING, JUMPING
+	};
+	Movement m_Movement;
+
+	TObjectPtr<UAnimSequence> FallingIdleAnim;
+	TObjectPtr<UAnimSequence> CrouchingAnim;
+	TObjectPtr<UAnimSequence> JumpingAnim;
+	TObjectPtr<UAnimSequence> RunningForwardAnim;
+
+	bool isMovementAnimStarted = false;
+ 
+	//facing direction, isCrouching, isJumping
+	void Move(FVector, bool, bool);
+
+	Brain *getBrain() { return m_Brain; }
+
+	UFUNCTION()
+		void OnElvisHit(
+			UPrimitiveComponent *hitComp,
+			AActor* otherActor,
+			UPrimitiveComponent *OtherComp,
+			FVector NormalImpulse,
+			const FHitResult& hit
+		);
+
+======
+
+=== ElvisCharacter cpp ===
+
+*** AElvisCharacter ***
+
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> fall_Anim(TEXT("AnimSequence'/Game/AI_Character/Animations/Falling_Idle.Falling_Idle'"));
+	FallingIdleAnim = fall_Anim.Object;
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> jump_Anim(TEXT("AnimSequence'/Game/AI_Character/Animations/Jumping_Anim.Jumping_Anim'"));
+	JumpingAnim = jump_Anim.Object;
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> crouch_Anim(TEXT("AnimSequence'/Game/AI_Character/Animations/Crouching_Anim.Crouching_Anim'"));
+	CrouchingAnim = crouch_Anim.Object;
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> run_Anim(TEXT("AnimSequence'/Game/AI_Character/Animations/Run_Forward_Anim.Run_Forward_Anim'"));
+	RunningForwardAnim = run_Anim.Object;
+
+******
+
+*** BeginPlay ***
+
+	GetCapsuleComponent()->OnComponentHit.AddDynamic(
+		this,
+		&AElvisCharacter::OnElvisHit
+	);
+
+	m_Brain = new Brain(this);
+	m_Brain->CalculateMove();
+
+******
+
+*** OnElvisHit ***
+
+	if (otherActor->GetFName() == FName("Dead_Zone"))
+	{
+		m_Brain->Dead();
+	}
+
+******
+
+*** Tick ***
+
+m_Brain->KeepAlive(DeltaTime);
+
+if (GetVelocity().Z < 0)
+{
+	GetMesh()->PlayAnimation(FallingIdleAnim, false);
+	isMovementAnimStarted = false;
+}
+else
+{
+	if (isMovementAnimStarted == false)
+	{
+		switch (m_Movement)
+		{
+		case AElvisCharacter::RUNNING:
+			GetMesh()->PlayAnimation(RunningForwardAnim, true);
+			break;
+		case AElvisCharacter::CROUCHING:
+			GetMesh()->PlayAnimation(CrouchingAnim, false);
+			break;
+		case AElvisCharacter::JUMPING:
+			GetMesh()->PlayAnimation(JumpingAnim, true);
+			break;
+		default:
+			break;
+		}
+		isMovementAnimStarted = true;
+	}
+
+	if (m_Movement == RUNNING)
+	{
+		AddMovementInput(
+			UKismetMathLibrary::GetForwardVector( GetActorRotation() ),
+			0.5f, false
+		);
+	}
+}
+
+******
+
+*** Move ***
+
+if (facingDirection != FVector::ZeroVector)
+{
+	FRotator facingRotation = facingDirection.ToOrientationRotator();
+	SetActorRotation(facingRotation);
+	m_Movement = RUNNING;
+}
+else
+{
+	if (isCrouching == true)
+	{
+		m_Movement = CROUCHING;
+	}
+	else if (isJumping == true)
+	{
+		m_Movement = JUMPING;
+	}
+}
+
+
+******
+
+======
+
+=== PopulationManager h ===
+
+private:
+	TSubclassOf<class AElvisCharacter> ClonedElvisCharacter_BP;
+	int populationSize = 2;
+	TArray< TObjectPtr<AElvisCharacter> > population;
+	float trialTime = 5;
+	int generation = 1;
+					//parent #1, parent #2
+	TObjectPtr<AElvisCharacter> Breed(TObjectPtr<AElvisCharacter> , TObjectPtr<AElvisCharacter> );
+	void BreedNewPopulation();
+
+******
+
+public:
+	static float elapsed;
+	void printInfoOnScreen();
+
+======
+
+=== PopulationManager cpp ===
+
+float APopulationManagerActor::elapsed = 0;
+
+******
+
+*** printInfoOnScreen ***
+
+FString message;
+message += "Generation : ";
+message += FString::FromInt(generation);
+message += "\n";
+message += "Elapsed time : ";
+message += FString::Printf(TEXT("%.1f"), APopulationManagerActor::elapsed);
+message += "s\n";
+
+GEngine->AddOnScreenDebugMessage(
+	0, 5.0f, FColor::Yellow, message
+);
+
+
+******
+
+
+*** APopulationManagerActor ***
+
+static ConstructorHelpers::FObjectFinder<UClass> cloneCharacterBP(TEXT("Blueprint'/Game/AI_Character/Blueprint/ElvisCharacter_BP.ElvisCharacter_BP_C'"));
+if (cloneCharacterBP.Object)
+{
+	ClonedElvisCharacter_BP = cloneCharacterBP.Object;
+}
+
+******
+
+*** BeginPlay ***
+
+APopulationManagerActor::elapsed = 0.0f;
+
+if (Cast<AElvisCharacter>(ClonedElvisCharacter_BP->GetDefaultObject()) != NULL)
+{
+	FRotator rotate = FRotator(0.0f, 0.0f, 0.0f);
+	FActorSpawnParameters spawnInfo;
+
+	for (int i = 0; i < populationSize; i++)
+	{
+		FVector startingPosition(
+			GetActorLocation().X + FMath::RandRange(-300, 300),
+			GetActorLocation().Y + FMath::RandRange(-600, 600),
+			GetActorLocation().Z
+		);
+		TObjectPtr<AElvisCharacter> eachCharacter =
+			GetWorld()->SpawnActor<AElvisCharacter>(
+				ClonedElvisCharacter_BP,
+				startingPosition, rotate, spawnInfo
+				);
+		population.Add(eachCharacter);
+	}
+}
+
+******
+
+*** Breed ***
+
+FRotator rotate = FRotator(0.0f, 0.0f, 0.0f);
+FActorSpawnParameters spawnInfo;
+FVector startingPosition(
+	GetActorLocation().X + FMath::RandRange(-300, 300),
+	GetActorLocation().Y + FMath::RandRange(-340, 340),
+	GetActorLocation().Z
+);
+
+TObjectPtr<AElvisCharacter> offspring =
+	GetWorld()->SpawnActor<AElvisCharacter>(
+		ClonedElvisCharacter_BP, startingPosition, rotate, spawnInfo
+		);
+
+TObjectPtr<Brain> offspringBrain = offspring->getBrain();
+
+offspringBrain->getDNA()->Combine(
+	parent1->getBrain()->getDNA(),
+	parent2->getBrain()->getDNA()
+);
+
+offspringBrain->CalculateMove();
+
+return offspring;
+
+******
+
+*** BreedNewPopulation ***
+
+auto sortedPopulation = population;
+sortedPopulation.Sort([](AElvisCharacter &A, AElvisCharacter &B)
+{
+	return A.getBrain()->getTimeAlive() < B.getBrain()->getTimeAlive();
+});
+
+population.Empty();
+int sortedNum = sortedPopulation.Num();
+
+for (int i = (int)(sortedNum / 2.0f) - 1; i < sortedNum - 1; i++)
+{
+	population.Add(
+		Breed(sortedPopulation[i], sortedPopulation[i + 1])
+	);
+
+	population.Add(
+		Breed(sortedPopulation[i + 1], sortedPopulation[i])
+	);
+}
+
+for (int i = 0; i < sortedNum; i++)
+{
+	sortedPopulation[i]->Destroy(true, true);
+}
+
+generation++;
+
+
+******
+
+
+*** Tick ***
+
+printInfoOnScreen();
+
+if (APopulationManagerActor::elapsed > trialTime)
+{
+	BreedNewPopulation();
+
+	APopulationManagerActor::elapsed = 0.0f;
+}
+
+APopulationManagerActor::elapsed += DeltaTime;
+
+******
+
+======

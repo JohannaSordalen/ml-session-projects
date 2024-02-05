@@ -1,0 +1,31 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+
+#include "PlaceHolderActor.h"
+
+// Sets default values
+APlaceHolderActor::APlaceHolderActor()
+{
+ 	// Set this actor to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
+	PrimaryActorTick.bCanEverTick = true;
+
+}
+
+// Called when the game starts or when spawned
+void APlaceHolderActor::BeginPlay()
+{
+	Super::BeginPlay();
+
+	capsule_collider = GetRootComponent();
+	body_mesh = capsule_collider->GetChildComponent(0);
+	eyes_mesh = body_mesh->GetChildComponent(0);
+
+}
+
+// Called every frame
+void APlaceHolderActor::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+}
+

@@ -1,0 +1,48 @@
+=== Check if eyes can see platform with raycast ===
+
+seePlatform = false;
+FHitResult Hit(ForceInit);
+FVector start = placeholderActor->getEyes_Mesh()->
+				GetComponentLocation() 
+				+ 
+				placeholderActor->getEyes_Mesh()->
+				GetForwardVector() * 30.0f;
+FVector end = start + (placeholderActor->getEyes_Mesh()->
+							GetForwardVector() * 500.0f);
+FCollisionQueryParams collisionParam;
+
+placeholderActor->getEyes_Mesh()->
+	GetWorld()->LineTraceSingleByChannel(
+		Hit, start, end, ECC_WorldDynamic, collisionParam
+	);
+
+DrawDebugLine(placeholderActor->GetWorld(),
+	start, end, FColor::Cyan, false, 0.5f);
+
+if (IsValid(Hit.GetActor()) == true)
+{
+	if (Hit.GetActor()->GetFName() == FName("Platform"))
+	{
+		seePlatform = true;
+	}
+}
+
+======
+
+=== Move Actor Forward ===
+
+
+capsule_collider->AddWorldOffset(
+			UKismetMathLibrary::GetForwardVector(GetActorRotation()) * 1.5f
+		);
+
+
+======
+
+=== Turn Actor ===
+
+SetActorRotation(
+	capsule_collider->GetComponentRotation() + facingDirection
+);
+
+======
